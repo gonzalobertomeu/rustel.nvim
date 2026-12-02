@@ -6,7 +6,9 @@ local M = {}
 local LOG_MAX = 2000
 local NORMAL_EXIT = { [0] = true, [1] = true, [130] = true, [143] = true }
 local ns = vim.api.nvim_create_namespace("rustel")
+local ns_lanes = vim.api.nvim_create_namespace("rustel_lanes")
 M.ns = ns
+M.ns_lanes = ns_lanes
 
 local function fresh_state()
   return {
@@ -22,6 +24,9 @@ local function fresh_state()
     cycle = nil,
     cps = nil,
     last_error = nil, -- error de la última evaluación (si falló, sigue lo anterior)
+    lanes = {}, -- de ui_layout: { id, label, line (base 1) }
+    muted = {}, -- [lane id] = true (rustel lo mantiene entre recargas)
+    solo = nil, -- lane id en solo
     req = 0,
   }
 end
@@ -107,6 +112,13 @@ function M.status_text()
   local s = "♪ " .. math.max(0, math.floor(state.cycle or 0))
   if state.cps then
     s = s .. " · " .. math.floor(state.cps * 240 + 0.5) .. "bpm"
+  end
+  local n_muted = vim.tbl_count(state.muted)
+  if state.solo then
+    s = s .. " ◉"
+  end
+  if n_muted > 0 then
+    s = s .. " ⊘" .. n_muted
   end
   if kind == "warn" then
     s = s .. " ✗"
@@ -221,13 +233,47 @@ local function report_error(msg)
   status_changed()
 end
 
-local function mark_playing()
+---------------------------------------------------------------------------
+-- marcas de lanes (mute / solo) al final de la línea de cada lane
+---------------------------------------------------------------------------
+
+local function clear_lane_marks(bufnr)
+  if bufnr and vim.api.nvim_buf_is_valid(bufnr) then
+    vim.api.nvim_buf_clear_namespace(bufnr, ns_lanes, 0, -1)
+  end
+end
+
+local function refresh_lane_marks()
+  local buf = state.bufnr
+  if not (buf and vim.api.nvim_buf_is_valid(buf)) then
+    return
+  end
+  vim.api.nvim_buf_clear_namespace(buf, ns_lanes, 0, -1)
+  local last = vim.api.nvim_buf_line_count(buf) - 1
+  for _, lane in ipairs(state.lanes) do
+    local chunks = {}
+    if state.solo == lane.id then
+      chunks[#chunks + 1] = { " ◉ solo", "DiagnosticOk" }
+    end
+    if state.muted[lane.id] then
+      chunks[#chunks + 1] = { " ⊘ mute", "DiagnosticWarn" }
+    end
+    if #chunks > 0 and lane.line then
+      vim.api.nvim_buf_set_extmark(buf, ns_lanes, math.min(lane.line - 1, last), 0, {
+        virt_text = chunks,
+        virt_text_pos = "eol",
+      })
+    end
+  end
+end
+
+local function mark_playing(gen)
   local was_playing = state.playing
   state.playing = true
   state.last_error = nil
   clear_diagnostics(state.bufnr)
   if was_playing then
-    vim.api.nvim_echo({ { "rustel: ↻ recargado (gen " .. state.generation .. ")", "MoreMsg" } }, false, {})
+    vim.api.nvim_echo({ { "rustel: ↻ recargado (gen " .. (gen or state.generation) .. ")", "MoreMsg" } }, false, {})
   else
     notify("▶ sonando " .. vim.fn.fnamemodify(state.file, ":t"))
   end
@@ -262,8 +308,14 @@ local function on_stderr(line)
     end
   elseif d.live_error then
     report_error(d.live_error.message)
-  elseif d.reload and d.reload.status == "rejected" then
-    report_error(d.reload.message)
+  elseif d.reload then
+    -- "installed" es la única señal fiable de recarga buena: las órdenes de control
+    -- (mute, solo, tempo, restart) también suben `generation` en ui_layout
+    if d.reload.status == "installed" then
+      mark_playing(d.reload.generation_after)
+    elseif d.reload.status == "rejected" then
+      report_error(d.reload.message)
+    end
   end
 end
 
@@ -281,16 +333,11 @@ local function on_stdout(line)
   end
   add_log("out ", line)
   if d.ui_layout then
-    local gen = d.ui_layout.generation or 0
-    if gen > state.generation then
-      state.generation = gen
-      -- la primera layout llega antes de live:started; ese caso lo resuelve on_stderr
-      if state.started then
-        mark_playing()
-      end
-    end
+    state.generation = math.max(state.generation, d.ui_layout.generation or 0)
+    state.lanes = d.ui_layout.lanes or {}
+    refresh_lane_marks()
   elseif d.ui_control_ack and d.ui_control_ack.accepted == false then
-    notify("orden rechazada: " .. vim.inspect(d.ui_control_ack), vim.log.levels.WARN)
+    notify("orden rechazada: " .. tostring(d.ui_control_ack.message or d.ui_control_ack.request), vim.log.levels.WARN)
   end
 end
 
@@ -300,6 +347,7 @@ local function on_exit(job, code)
   end
   local was_started, err, stopping = state.started, state.last_error, state.stopping
   clear_diagnostics(state.bufnr)
+  clear_lane_marks(state.bufnr)
   state = fresh_state()
   status_changed()
   if stopping then
@@ -352,6 +400,7 @@ local function kill()
     vim.fn.jobstop(job)
   end
   clear_diagnostics(state.bufnr)
+  clear_lane_marks(state.bufnr)
   state = fresh_state()
   status_changed()
 end
@@ -432,6 +481,154 @@ function M.toggle(bufnr)
   else
     M.play(bufnr)
   end
+end
+
+---------------------------------------------------------------------------
+-- control en vivo: tempo, transport, lanes
+---------------------------------------------------------------------------
+
+local function require_live()
+  if not (state.job and state.started) then
+    notify("rustel no está sonando", vim.log.levels.WARN)
+    return false
+  end
+  return true
+end
+
+function M.current_bpm()
+  return state.cps and math.floor(state.cps * 240 + 0.5) or nil
+end
+
+-- bpm absoluto ("128") o relativo ("+5", "-10")
+function M.tempo(arg)
+  if not require_live() then
+    return
+  end
+  arg = vim.trim(tostring(arg or ""))
+  local bpm
+  local sign, delta = arg:match("^([+-])(%d+%.?%d*)$")
+  if sign then
+    local cur = M.current_bpm()
+    if not cur then
+      notify("todavía no sé el tempo actual", vim.log.levels.WARN)
+      return
+    end
+    bpm = cur + (sign == "+" and 1 or -1) * tonumber(delta)
+  else
+    bpm = tonumber(arg)
+  end
+  if not bpm or bpm < 10 or bpm > 999 then
+    notify("tempo inválido: " .. arg .. " (usa p.ej. 128, +5, -10)", vim.log.levels.WARN)
+    return
+  end
+  M.send({ kind = "tempo", bpm = bpm })
+  vim.api.nvim_echo({ { "rustel: tempo " .. bpm .. " bpm", "MoreMsg" } }, false, {})
+end
+
+function M.restart()
+  if require_live() then
+    M.send({ kind = "transport", action = "restart" })
+  end
+end
+
+function M.lanes()
+  return vim.deepcopy(state.lanes)
+end
+
+-- arg: nil = lane bajo el cursor, número = id, texto = label
+local function resolve_lane(arg)
+  if #state.lanes == 0 then
+    notify("el score no tiene lanes (usa `$:` o `nombre:` para separar patrones)", vim.log.levels.WARN)
+    return nil
+  end
+  if arg == nil or arg == "" then
+    if vim.api.nvim_get_current_buf() ~= state.bufnr then
+      notify("el cursor no está en el buffer que suena; indica la lane", vim.log.levels.WARN)
+      return nil
+    end
+    local row = vim.api.nvim_win_get_cursor(0)[1]
+    local best
+    for _, lane in ipairs(state.lanes) do
+      if lane.line and lane.line <= row and (not best or lane.line > best.line) then
+        best = lane
+      end
+    end
+    best = best or state.lanes[1]
+    return best.id
+  end
+  local n = tonumber(arg)
+  for _, lane in ipairs(state.lanes) do
+    if (n and lane.id == n) or lane.label == arg then
+      return lane.id
+    end
+  end
+  notify("no existe la lane " .. tostring(arg), vim.log.levels.WARN)
+end
+
+local function lane_name(id)
+  for _, lane in ipairs(state.lanes) do
+    if lane.id == id then
+      return (lane.label ~= "" and lane.label ~= "$") and lane.label or ("#" .. id)
+    end
+  end
+  return "#" .. id
+end
+
+function M.mute(arg)
+  if not require_live() then
+    return
+  end
+  local id = resolve_lane(arg)
+  if not id then
+    return
+  end
+  local muted = not state.muted[id]
+  state.muted[id] = muted or nil
+  M.send({ kind = "lane_mute", lane = id, muted = muted })
+  refresh_lane_marks()
+  status_changed()
+  vim.api.nvim_echo({ { "rustel: " .. lane_name(id) .. (muted and " muteada" or " suena"), "MoreMsg" } }, false, {})
+end
+
+function M.solo(arg)
+  if not require_live() then
+    return
+  end
+  local id = resolve_lane(arg)
+  if not id then
+    return
+  end
+  if state.solo == id then
+    state.solo = nil
+    M.send({ kind = "lane_solo", lane = vim.NIL })
+  else
+    state.solo = id
+    M.send({ kind = "lane_solo", lane = id })
+  end
+  refresh_lane_marks()
+  status_changed()
+  vim.api.nvim_echo({ { "rustel: " .. (state.solo and ("solo " .. lane_name(id)) or "sin solo"), "MoreMsg" } }, false, {})
+end
+
+function M.unmute_all()
+  if not require_live() then
+    return
+  end
+  for id in pairs(state.muted) do
+    M.send({ kind = "lane_mute", lane = id, muted = false })
+  end
+  if state.solo then
+    M.send({ kind = "lane_solo", lane = vim.NIL })
+  end
+  state.muted, state.solo = {}, nil
+  refresh_lane_marks()
+  status_changed()
+end
+
+-- guarda el buffer y devuelve el archivo que lo representa (para export, etc.)
+function M.sync(bufnr)
+  bufnr = (bufnr == nil or bufnr == 0) and vim.api.nvim_get_current_buf() or bufnr
+  return sync_buffer(bufnr)
 end
 
 function M.shutdown()
