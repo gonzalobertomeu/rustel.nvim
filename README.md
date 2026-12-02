@@ -43,7 +43,7 @@ mute it · `<leader>mt` to change tempo.
   ```sh
   curl -fsSL https://rustel.cc/install | bash && rustelup
   ```
-  Check your audio setup with `rustel doctor`.
+  Then run `:checkhealth rustel` in Neovim to verify everything (binary, version, audio, parser, LSP).
 - Optional: [snacks.nvim](https://github.com/folke/snacks.nvim) (sample picker; falls back to `vim.ui.select`),
   [lualine.nvim](https://github.com/nvim-lualine/lualine.nvim), and the tree-sitter `javascript` parser for
   highlighting.
@@ -155,6 +155,9 @@ There is no daemon or network port: one child process per playing buffer, killed
 The details of rustel's protocol that this relies on are written down in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 
 ## Troubleshooting
+
+Start with `:checkhealth rustel`: it checks the binary and version, opens the audio device through
+`rustel doctor`, and reports the tree-sitter parser, LSP and optional integrations.
 
 - **No sound:** run `rustel doctor` and `rustel devices` in a terminal; on PipeWire you need `pipewire-alsa`.
   Crackles under load? Install `rtkit`.

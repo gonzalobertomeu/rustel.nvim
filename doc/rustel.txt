@@ -20,6 +20,7 @@ it. If the new code fails, the previous score keeps playing and the error is
 shown as a diagnostic.
 
 Requirements: Neovim 0.11+, rustel 0.1.12+ in `PATH` or `~/.rustel/bin`.
+Run `:checkhealth rustel` to verify the binary, audio output and integrations.
 
 ==============================================================================
 2. SETUP                                                       *rustel-setup*

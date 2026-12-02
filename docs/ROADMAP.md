@@ -66,13 +66,17 @@ Like strudel.cc: each mini-notation token flashes in the buffer when its event s
 - One ~60 fps timer adds and removes highlight extmarks; it stops when idle. Hidden buffers are skipped.
   `:RustelHighlight` toggles it.
 
+## Since v1
+
+- ✅ `:checkhealth rustel`: Neovim version, setup, rustel binary and version (via `rustel doctor --json`),
+  audio output and realtime priority, tree-sitter parser, LSP, snacks / lualine integration.
+
 ## Ideas / later
 
 - Per-lane activity indicator in the sign column (`ui_layout.lanes` + event `lane`).
 - Calibrate `latency_ms` automatically from rustel's reported playback latency.
 - Sliders: `ui_layout.sliders` + `ui_control` `slider` → adjust numbers under the cursor live.
 - Evaluate only the visual selection or the block under the cursor.
-- `:checkhealth rustel` (binary, version, audio device, tree-sitter parser).
 - Visuals: rustel supports hydra / scopes in its studio; explore what's reachable from the CLI.
 - Help docs generated from `rustel doc --all --json` (function reference inside Neovim).
 - Packaging: rockspec / luarocks, a vimdoc generator, CI on macOS.

@@ -42,6 +42,14 @@ local function rustel_diags()
   return vim.diagnostic.get(0, { namespace = p.ns })
 end
 
+section("checkhealth")
+vim.cmd("checkhealth rustel")
+local report = table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "\n")
+check("reports the rustel binary", report:find("OK binary:", 1, true) ~= nil)
+check("reports the rustel version", report:find("OK version", 1, true) ~= nil)
+check("checks the audio output", report:find("Audio", 1, true) ~= nil)
+vim.cmd("bwipeout!")
+
 section("filetype and LSP")
 vim.cmd("edit " .. file)
 local buf = vim.api.nvim_get_current_buf()

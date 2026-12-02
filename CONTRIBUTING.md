@@ -13,12 +13,14 @@ Thanks for helping! Bug reports, ideas and PRs are all welcome.
 ## Layout
 
 ```
-lua/rustel/init.lua     setup, config, commands, keymaps, filetype, LSP, statusline
-lua/rustel/player.lua   the `rustel play` job: protocol parsing, state, diagnostics, live control
-lua/rustel/samples.lua  sample picker / preview and export
-docs/PROTOCOL.md        what we know about rustel's NDJSON protocol (keep it up to date!)
-docs/ROADMAP.md         plan and phases
-tests/                  end-to-end tests against a real rustel, with silent audio
+lua/rustel/init.lua       setup, config, commands, keymaps, filetype, LSP, statusline
+lua/rustel/player.lua     the `rustel play` job: protocol parsing, state, diagnostics, live control
+lua/rustel/samples.lua    sample picker / preview and export
+lua/rustel/highlight.lua  flashing tokens as they play
+lua/rustel/health.lua     :checkhealth rustel
+docs/PROTOCOL.md          what we know about rustel's NDJSON protocol (keep it up to date!)
+docs/ROADMAP.md           plan and phases
+tests/                    end-to-end tests against a real rustel, with silent audio
 ```
 
 ## Tests
@@ -39,5 +41,4 @@ makes no sound. Please add a check to `tests/e2e.lua` for any behaviour you add 
 
 ## Reporting bugs
 
-Include your Neovim and rustel versions (`nvim --version`, `rustel --version`), your OS, and the output of
-`:RustelLog` if rustel is involved.
+Include the output of `:checkhealth rustel`, your OS, and the output of `:RustelLog` if rustel is involved.
