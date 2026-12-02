@@ -15,7 +15,8 @@ hats:  s("hh*8").gain(perlin.range(0.4, 0.8))
 bass:  note("<c2 eb2 f2 g2>").s("sawtooth").lpf(600)
 ```
 
-`<C-CR>` to play / re-evaluate · `<leader>mm` on the `hats:` line to mute it · `<leader>mt` to change tempo.
+`<C-CR>` to play / re-evaluate and watch the tokens flash as they sound · `<leader>mm` on the `hats:` line to
+mute it · `<leader>mt` to change tempo.
 
 > **Status:** early (0.x), developed and tested on Linux. Feedback and contributions are very welcome —
 > see the [roadmap](docs/ROADMAP.md).
@@ -32,7 +33,8 @@ bass:  note("<c2 eb2 f2 g2>").s("sawtooth").lpf(600)
   inline markers.
 - **Sample browser.** Fuzzy-find among ~1700 sounds and *hear them as you scroll*; `<CR>` inserts the name.
 - **Export.** Render to WAV, MIDI or MP3 without leaving the editor.
-- Highlighting the notes as they play (like strudel.cc) is [next on the roadmap](docs/ROADMAP.md).
+- **See it play.** Like strudel.cc, each mini-notation token flashes in the buffer the moment it sounds,
+  and keeps doing so while you edit around it.
 
 ## Requirements
 
@@ -88,6 +90,7 @@ Open a `.strudel` file and press `<C-CR>`. That's it.
 | `:RustelUnmuteAll` | `<leader>mu` | Clear all mutes and solo |
 | `:RustelSamples` | `<leader>mk` | Sample picker with live preview |
 | `:RustelExport [out] [cycles]` | `<leader>mx` | Export to `.wav` (default `<file>.wav`, 16 cycles), `.mid` or `.mp3` |
+| `:RustelHighlight [on\|off]` | `<leader>mh` | Toggle flashing of the tokens that are playing |
 | `:RustelLog` | `<leader>ml` | Raw rustel output, for debugging |
 
 Keymaps are buffer-local to `strudel` buffers. Lanes are the `$: ...` / `name: ...` blocks of your score.
@@ -117,11 +120,19 @@ require("rustel").setup({
   notify_errors = true,  -- vim.notify on rejected code (the diagnostic is always set)
   audition_gain = 0.8,   -- sample preview volume (0..4)
   export_cycles = 16,
+  highlight = {
+    enabled = true,
+    hl_group = "RustelActive", -- links to IncSearch; override it in your colorscheme
+    latency_ms = 0,            -- shift flashes if they feel early (+) or late (-) against what you hear
+    min_duration_ms = 80,
+    max_duration_ms = 1000,
+  },
   treesitter_lang = "javascript",
   keymaps = {            -- set any to false, or keymaps = false to disable all
     toggle = "<leader>mp", stop = "<leader>ms", eval = "<leader>me", eval_quick = "<C-CR>",
     log = "<leader>ml", mute = "<leader>mm", solo = "<leader>mo", unmute_all = "<leader>mu",
     restart = "<leader>mr", tempo = "<leader>mt", samples = "<leader>mk", export = "<leader>mx",
+    highlight = "<leader>mh",
   },
 })
 ```
@@ -135,7 +146,8 @@ Full reference: `:help rustel`.
  ──────                                   ─────────────────────────────────────────────
  :RustelEval ── writes song.strudel ────▶ file watcher hot-reloads the score
  :RustelMute ── NDJSON on stdin ────────▶ {"ui_control": {"kind": "lane_mute", ...}}
- statusline  ◀─ NDJSON on stdout ──────── ui_events (cycle, cps, events), ui_layout (lanes)
+ statusline, ◀─ NDJSON on stdout ──────── ui_events (cycle, cps, events), ui_layout (lanes, tokens)
+ highlights
  diagnostics ◀─ NDJSON on stderr ──────── reload installed / rejected, live_error
 ```
 

@@ -8,7 +8,8 @@ CONTENTS                                                    *rustel-contents*
   3. Commands ............................. |rustel-commands|
   4. Keymaps .............................. |rustel-keymaps|
   5. Statusline ........................... |rustel-statusline|
-  6. Lua API .............................. |rustel-api|
+  6. Highlighting ......................... |rustel-highlight|
+  7. Lua API .............................. |rustel-api|
 
 ==============================================================================
 1. INTRODUCTION                                                *rustel-intro*
@@ -31,6 +32,10 @@ Requirements: Neovim 0.11+, rustel 0.1.12+ in `PATH` or `~/.rustel/bin`.
     notify_errors = true,  -- vim.notify on rejected code
     audition_gain = 0.8,   -- sample preview volume (0..4)
     export_cycles = 16,    -- default cycles for |:RustelExport|
+    highlight = {          -- see |rustel-highlight|
+      enabled = true, hl_group = "RustelActive", latency_ms = 0,
+      min_duration_ms = 80, max_duration_ms = 1000,
+    },
     treesitter_lang = "javascript",
     keymaps = { ... },     -- see |rustel-keymaps|; false disables all
   })
@@ -75,6 +80,9 @@ Requirements: Neovim 0.11+, rustel 0.1.12+ in `PATH` or `~/.rustel/bin`.
     Render the buffer. The format follows the extension: `.wav` (default,
     `<file>.wav`), `.mid`, `.mp3`.
 
+:RustelHighlight [on|off]                                  *:RustelHighlight*
+    Toggle flashing of the tokens that are playing.
+
 :RustelLog                                                       *:RustelLog*
     Show what rustel printed (NDJSON), for debugging.
 
@@ -96,6 +104,7 @@ to `false` to drop it, or `keymaps = false` to define none.
   tempo       <leader>mt    |:RustelTempo|
   samples     <leader>mk    |:RustelSamples|
   export      <leader>mx    |:RustelExport|
+  highlight   <leader>mh    |:RustelHighlight|
 
 ==============================================================================
 5. STATUSLINE                                             *rustel-statusline*
@@ -113,7 +122,20 @@ to `false` to drop it, or `keymaps = false` to define none.
   table.insert(opts.sections.lualine_x, 1, require("rustel").lualine())
 <
 ==============================================================================
-6. LUA API                                                       *rustel-api*
+6. HIGHLIGHTING                                            *rustel-highlight*
+
+While a score plays, each mini-notation token flashes when its event sounds.
+Highlights follow your edits; a token you changed or deleted stays dark until
+the next successful evaluation.
+
+                                                             *hl-RustelActive*
+RustelActive    The flash. Links to |hl-IncSearch| by default.
+
+If flashes feel early or late against what you hear (audio latency varies
+per device), adjust `highlight.latency_ms` (positive = later).
+
+==============================================================================
+7. LUA API                                                       *rustel-api*
 
 `require("rustel.player")`:
   play(bufnr), eval(bufnr), stop(), toggle(bufnr), running()

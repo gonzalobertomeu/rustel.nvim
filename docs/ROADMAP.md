@@ -53,21 +53,23 @@ See [PROTOCOL.md](PROTOCOL.md) for the protocol details verified against rustel 
 - `:RustelExport` to WAV / MIDI / MP3.
 - Reload success detected via `reload` status `installed` (control commands also bump `generation`).
 
-### 🔜 Phase 4: highlight what's playing
+### ✅ Phase 4: highlight what's playing
 
-Like strudel.cc: flash each mini-notation token in the buffer when its event sounds.
+Like strudel.cc: each mini-notation token flashes in the buffer when its event sounds.
 
-- Each `ui_events` event carries `context` (absolute byte ranges into the file) and `target_time`;
-  `device_time` gives the clock to compare against.
-- Schedule an extmark highlight at `target_time - device_time` (+ configurable latency offset) and clear it
-  after `duration_seconds`.
-- Map ranges to the *buffer*, not the file: ignore events whose `source_revision` / generation doesn't match
-  the text in the buffer (the user may have edited since).
-- Keep it cheap: batch per frame, cap concurrent marks, make it toggleable.
-- Optional: per-lane activity indicator in the sign column using `ui_layout.lanes`.
+- Every write is snapshotted with its sha256, which is rustel's `source_revision`. When a `ui_layout`
+  arrives for a revision and the buffer still holds that exact text, each `mini_locations` range becomes a
+  *tracking extmark*. Those marks follow the user's edits, so highlights stay correct while typing.
+- Each `ui_events` event is matched to its tracking marks through `context` and scheduled at
+  `target_time - device_time` (+ `latency_ms`) for `duration_seconds` (clamped).
+- A token is only highlighted if the text under its tracking mark is unchanged (edited / deleted tokens stay dark).
+- One ~60 fps timer adds and removes highlight extmarks; it stops when idle. Hidden buffers are skipped.
+  `:RustelHighlight` toggles it.
 
 ## Ideas / later
 
+- Per-lane activity indicator in the sign column (`ui_layout.lanes` + event `lane`).
+- Calibrate `latency_ms` automatically from rustel's reported playback latency.
 - Sliders: `ui_layout.sliders` + `ui_control` `slider` → adjust numbers under the cursor live.
 - Evaluate only the visual selection or the block under the cursor.
 - `:checkhealth rustel` (binary, version, audio device, tree-sitter parser).

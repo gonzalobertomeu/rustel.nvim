@@ -73,6 +73,29 @@ check("diagnostic cleared", #rustel_diags() == 0)
 check("two lanes", #p.lanes() == 2)
 check("statusline shows bpm", p.status_text():find("120bpm", 1, true) ~= nil, p.status_text())
 
+section("live highlighting")
+local h = require("rustel.highlight")
+local function lit(ms)
+  local seen = {}
+  local t0 = vim.uv.hrtime()
+  while (vim.uv.hrtime() - t0) / 1e6 < ms do
+    vim.wait(20)
+    for _, m in ipairs(vim.api.nvim_buf_get_extmarks(buf, h.ns_hl, 0, -1, { details = true })) do
+      local ok, t = pcall(vim.api.nvim_buf_get_text, buf, m[2], m[3], m[4].end_row, m[4].end_col, {})
+      if ok then
+        seen[t[1]] = true
+      end
+    end
+  end
+  return seen
+end
+local seen = lit(2500)
+check("tokens flash while playing", seen.bd and seen.hh, vim.inspect(vim.tbl_keys(seen)))
+vim.api.nvim_buf_set_text(buf, 0, 0, 0, 0, { "/* edited */ " })
+seen = lit(2000)
+check("highlights follow edits made without re-evaluating", seen.bd and seen.hh)
+vim.api.nvim_buf_set_text(buf, 0, 0, 0, 13, { "" })
+
 section("mute / solo / tempo")
 vim.api.nvim_win_set_cursor(0, { 3, 2 })
 p.mute()

@@ -35,6 +35,56 @@ end
 local state = fresh_state()
 local log = {}
 local last_status
+local hl = require("rustel.highlight")
+
+-- What we wrote to disk, keyed by its sha256 (= rustel's `source_revision`), with the buffer's
+-- changedtick at that moment. Lets us map a `ui_layout` back to the exact buffer text it came from.
+local snapshots, snapshot_order = {}, {}
+local SNAPSHOTS_MAX = 8
+
+local function read_file(path)
+  local fd = vim.uv.fs_open(path, "r", 438)
+  if not fd then
+    return nil
+  end
+  local stat = vim.uv.fs_fstat(fd)
+  local data = stat and vim.uv.fs_read(fd, stat.size, 0)
+  vim.uv.fs_close(fd)
+  return data
+end
+
+local function remember_snapshot(bufnr, file)
+  local data = read_file(file)
+  if not data then
+    return
+  end
+  local rev = vim.fn.sha256(data)
+  if not snapshots[rev] then
+    snapshot_order[#snapshot_order + 1] = rev
+    if #snapshot_order > SNAPSHOTS_MAX then
+      snapshots[table.remove(snapshot_order, 1)] = nil
+    end
+  end
+  snapshots[rev] = { text = data, tick = vim.api.nvim_buf_get_changedtick(bufnr) }
+end
+
+local function forget_snapshots()
+  snapshots, snapshot_order = {}, {}
+end
+
+-- a new layout: (re)place the tracking marks if the buffer still holds exactly that text
+local function on_layout(layout)
+  local buf, rev = state.bufnr, layout.source_revision
+  if not (buf and vim.api.nvim_buf_is_valid(buf) and rev) or rev == hl.tracked_revision() then
+    return
+  end
+  local snap = snapshots[rev]
+  if snap and vim.api.nvim_buf_get_changedtick(buf) == snap.tick then
+    hl.track(buf, snap.text, layout.mini_locations, rev)
+  else
+    hl.untrack() -- edited since: positions unknown until the next good reload
+  end
+end
 
 local function cfg()
   return require("rustel").config
@@ -336,6 +386,7 @@ local function on_stdout(line)
     state.cycle = d.ui_events.cycle
     state.cps = d.ui_events.cps
     status_changed()
+    hl.on_events(d.ui_events)
     return -- too frequent for the log
   end
   add_log("out ", line)
@@ -343,6 +394,7 @@ local function on_stdout(line)
     state.generation = math.max(state.generation, d.ui_layout.generation or 0)
     state.lanes = d.ui_layout.lanes or {}
     refresh_lane_marks()
+    on_layout(d.ui_layout)
   elseif d.ui_control_ack and d.ui_control_ack.accepted == false then
     notify("command rejected: " .. tostring(d.ui_control_ack.message or d.ui_control_ack.request), vim.log.levels.WARN)
   end
@@ -355,6 +407,8 @@ local function on_exit(job, code)
   local was_started, err, stopping = state.started, state.last_error, state.stopping
   clear_diagnostics(state.bufnr)
   clear_lane_marks(state.bufnr)
+  hl.reset()
+  forget_snapshots()
   state = fresh_state()
   status_changed()
   if stopping then
@@ -392,10 +446,13 @@ local function sync_buffer(bufnr)
     vim.api.nvim_buf_call(bufnr, function()
       vim.cmd("silent write")
     end)
-    return vim.fn.fnamemodify(name, ":p"), false
+    local file = vim.fn.fnamemodify(name, ":p")
+    remember_snapshot(bufnr, file)
+    return file, false
   end
   local path = scratch_path(bufnr)
   vim.fn.writefile(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false), path)
+  remember_snapshot(bufnr, path)
   return path, true
 end
 
@@ -414,6 +471,8 @@ local function kill()
   end
   clear_diagnostics(state.bufnr)
   clear_lane_marks(state.bufnr)
+  hl.reset()
+  forget_snapshots()
   state = fresh_state()
   status_changed()
 end

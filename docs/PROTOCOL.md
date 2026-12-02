@@ -42,7 +42,7 @@ rustel play song.strudel --watch --ui-events --no-update-check [--output silent]
 
 ## stdout
 
-- `ui_layout` (v2): `generation`, `source_revision`, `mini_locations` (`[[from,to],...]`), `sliders`, `visuals`,
+- `ui_layout` (v2): `generation`, `source_revision` (**sha256 of the file bytes** rustel loaded), `mini_locations` (`[[from,to],...]`), `sliders`, `visuals`,
   and `lanes`: `[{"id":0,"label":"$","line":1},{"id":1,"label":"hats","line":3}]`.
   Lanes come from `$:` / `name:` blocks; `id` is 0-based, `line` is 1-based.
 - `ui_events` (v2), several per second:
@@ -52,9 +52,10 @@ rustel play song.strudel --watch --ui-events --no-update-check [--output silent]
     "part_begin":"0/1","part_end":"41/250","target_time":4.85,"duration_seconds":0.5,
     "value":"s:bd gain:0.8","gain":0.8,"lane":0,"sound":"bd","context":[[3,5]]}]}}
   ```
-  `context` / `mini_locations` are **absolute offsets into the file, 0-based, end-exclusive**. `rustel check`
-  ranges are byte offsets; `context` is assumed to be the same (to confirm with non-ASCII text in phase 4).
-  Events are scheduled ahead: compare `target_time` with `device_time`.
+  `context` / `mini_locations` are **absolute byte offsets into the file, 0-based, end-exclusive** (verified
+  with non-ASCII text before the tokens). An event's `context` ranges are always among the layout's
+  `mini_locations`. The batch's `source_revision` tells which score the events belong to.
+  Events are scheduled ahead (about 0.2–0.5 s): compare `target_time` with `device_time`.
 - `ui_control_ack`, see above.
 
 ## stderr (NDJSON status)

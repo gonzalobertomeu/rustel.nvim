@@ -14,6 +14,14 @@ M.config = {
   audition_gain = 0.8,
   -- default number of cycles for :RustelExport
   export_cycles = 16,
+  -- flash mini-notation tokens in the buffer while their events sound
+  highlight = {
+    enabled = true,
+    hl_group = "RustelActive", -- links to IncSearch by default
+    latency_ms = 0, -- shift the flashes if they feel early (+) or late (-) against what you hear
+    min_duration_ms = 80,
+    max_duration_ms = 1000,
+  },
   -- tree-sitter parser used to highlight .strudel
   treesitter_lang = "javascript",
   -- buffer-local keymaps in strudel buffers (false to disable all)
@@ -30,6 +38,7 @@ M.config = {
     tempo = "<leader>mt",
     samples = "<leader>mk",
     export = "<leader>mx",
+    highlight = "<leader>mh",
   },
 }
 
@@ -71,6 +80,17 @@ function M.lualine()
       return fg and { fg = string.format("#%06x", fg) } or nil
     end,
   }
+end
+
+-- arg: "on" | "off" | "" (toggle)
+function M.toggle_highlight(arg)
+  local h = require("rustel.highlight")
+  if arg == "on" or arg == "off" then
+    h.set_enabled(arg == "on")
+  else
+    h.toggle()
+  end
+  vim.api.nvim_echo({ { "rustel: highlighting " .. (h.enabled() and "on" or "off"), "MoreMsg" } }, false, {})
 end
 
 function M.prompt_tempo()
@@ -137,6 +157,9 @@ local function attach(buf)
   map("n", km.export, function()
     require("rustel.samples").export()
   end, "Rustel: export")
+  map("n", km.highlight, function()
+    M.toggle_highlight()
+  end, "Rustel: toggle highlighting")
   pcall(function()
     require("which-key").add({ { "<leader>m", group = "rustel", buffer = buf } })
   end)
@@ -190,6 +213,15 @@ function M.setup(opts)
   cmd("RustelExport", function(a)
     require("rustel.samples").export(a.fargs)
   end, { nargs = "*", complete = "file", desc = "Export: [out.wav|.mid|.mp3] [cycles]" })
+  cmd("RustelHighlight", function(a)
+    M.toggle_highlight(a.args)
+  end, {
+    nargs = "?",
+    complete = function()
+      return { "on", "off" }
+    end,
+    desc = "Toggle highlighting of playing tokens",
+  })
 
   local group = vim.api.nvim_create_augroup("rustel", { clear = true })
   vim.api.nvim_create_autocmd("FileType", {
@@ -197,6 +229,13 @@ function M.setup(opts)
     pattern = "strudel",
     callback = function(ev)
       attach(ev.buf)
+    end,
+  })
+  require("rustel.highlight").define_hl()
+  vim.api.nvim_create_autocmd("ColorScheme", {
+    group = group,
+    callback = function()
+      require("rustel.highlight").define_hl()
     end,
   })
   vim.api.nvim_create_autocmd("VimLeavePre", {
