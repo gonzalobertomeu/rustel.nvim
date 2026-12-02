@@ -27,10 +27,19 @@ jobs:
         with:
           neovim: true
           version: stable
-      - name: Install rustel
+      # The official installer queries the GitHub API anonymously, which gets rate-limited (403) on shared
+      # runners; download the latest release with the job's token instead and verify its checksum.
+      - name: Install rustel (latest release)
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          curl -fsSL https://rustel.cc/install | bash
-          ~/.rustel/bin/rustelup
+          mkdir -p ~/.rustel/bin "$RUNNER_TEMP/rustel"
+          cd "$RUNNER_TEMP/rustel"
+          gh release download -R tzfm/rustel --pattern 'rustel_*_linux_amd64.tar.gz' --pattern 'rustel_*_linux_amd64.tar.gz.sha256'
+          f=(rustel_*_linux_amd64.tar.gz); f=${f[0]}
+          echo "$(cat "$f.sha256")  $f" | sha256sum -c -
+          tar xzf "$f" rustel
+          install -m 755 rustel ~/.rustel/bin/rustel
           ~/.rustel/bin/rustel --version
       - name: Tests (silent audio)
         run: ./tests/run.sh

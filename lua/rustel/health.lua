@@ -61,21 +61,8 @@ local function check_rustel()
   end
   health.ok("binary: " .. vim.fn.exepath(bin))
 
-  local res, err = run({ bin, "doctor", "--json", "--no-update-check" })
-  if not res or res.code ~= 0 then
-    health.error(
-      "`rustel doctor` failed",
-      { err or vim.trim(res and res.stderr or ""), "Run `rustel doctor` in a terminal" }
-    )
-    return nil
-  end
-  local ok, doc = pcall(vim.json.decode, res.stdout)
-  if not ok or type(doc) ~= "table" then
-    health.warn("could not parse `rustel doctor --json` output")
-    return nil
-  end
-
-  local version = doc.build and doc.build.version
+  local vres = run({ bin, "--version" })
+  local version = vres and vres.code == 0 and (vres.stdout or ""):match("(%d+%.%d+%.%d+)") or nil
   local v = parse_version(version)
   if v and at_least(v, MIN_RUSTEL) then
     health.ok("version " .. version)
@@ -85,7 +72,18 @@ local function check_rustel()
       { "Update with `rustelup`" }
     )
   else
-    health.warn("unknown rustel version")
+    health.warn("unknown rustel version (`rustel --version` failed)")
+  end
+
+  -- `rustel doctor` may exit non-zero when there is no audio device; its JSON is still useful
+  local res, err = run({ bin, "doctor", "--json", "--no-update-check" })
+  local ok, doc = pcall(vim.json.decode, res and res.stdout or "")
+  if not ok or type(doc) ~= "table" then
+    health.error("`rustel doctor` failed", {
+      err or vim.trim(res and res.stderr or ""),
+      "Run `rustel doctor` in a terminal",
+    })
+    return nil
   end
   return doc
 end
