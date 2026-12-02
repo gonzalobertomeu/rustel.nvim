@@ -1,29 +1,29 @@
--- rustel.nvim: live coding con Strudel desde Neovim usando rustel (sin terminal)
+-- rustel.nvim: live coding Strudel from Neovim through rustel (no terminal needed)
 local M = {}
 
 M.config = {
-  -- ruta al binario; nil = buscar `rustel` en PATH o en ~/.rustel/bin
+  -- path to the binary; nil = look for `rustel` in PATH, then ~/.rustel/bin
   cmd = nil,
-  -- flags extra para `rustel play` (p.ej. { "--output", "silent" } o { "--no-save-session" })
+  -- extra flags for `rustel play` (e.g. { "--output", "silent" } or { "--no-save-session" })
   play_args = {},
-  -- registrar `rustel lsp --stdio` para archivos .strudel
+  -- register `rustel lsp --stdio` for .strudel files
   lsp = true,
-  -- avisar con vim.notify cuando rustel rechaza el código (además del diagnóstico en el buffer)
+  -- vim.notify when rustel rejects the code (in addition to the buffer diagnostic)
   notify_errors = true,
-  -- volumen de la preescucha en :RustelSamples (0..4)
+  -- preview volume for :RustelSamples (0..4)
   audition_gain = 0.8,
-  -- ciclos por defecto de :RustelExport
+  -- default number of cycles for :RustelExport
   export_cycles = 16,
-  -- parser de tree-sitter usado para resaltar .strudel
+  -- tree-sitter parser used to highlight .strudel
   treesitter_lang = "javascript",
-  -- atajos buffer-local en archivos strudel (false para desactivar)
+  -- buffer-local keymaps in strudel buffers (false to disable all)
   keymaps = {
     toggle = "<leader>mp",
     stop = "<leader>ms",
     eval = "<leader>me",
     eval_quick = "<C-CR>",
     log = "<leader>ml",
-    mute = "<leader>mm", -- lane bajo el cursor
+    mute = "<leader>mm", -- lane under the cursor
     solo = "<leader>mo",
     unmute_all = "<leader>mu",
     restart = "<leader>mr",
@@ -48,7 +48,7 @@ function M.bin()
   return "rustel"
 end
 
--- texto de estado para cualquier statusline ("" si rustel no está corriendo)
+-- status text for any statusline ("" when rustel is not running)
 function M.statusline()
   local p = package.loaded["rustel.player"]
   return p and p.status_text() or ""
@@ -56,7 +56,7 @@ end
 
 local STATUS_HL = { starting = "Comment", error = "DiagnosticError", warn = "DiagnosticWarn", playing = "DiagnosticOk" }
 
--- componente listo para lualine: table.insert(opts.sections.lualine_x, 1, require("rustel").lualine())
+-- ready-made lualine component: table.insert(opts.sections.lualine_x, 1, require("rustel").lualine())
 function M.lualine()
   return {
     M.statusline,
@@ -109,18 +109,34 @@ local function attach(buf)
       vim.keymap.set(modes, lhs, fn, { buffer = buf, desc = desc, silent = true })
     end
   end
-  map("n", km.toggle, function() player.toggle(buf) end, "Rustel: play/stop")
+  map("n", km.toggle, function()
+    player.toggle(buf)
+  end, "Rustel: play/stop")
   map("n", km.stop, player.stop, "Rustel: stop")
-  map("n", km.eval, function() player.eval(buf) end, "Rustel: evaluar")
-  map({ "n", "i" }, km.eval_quick, function() player.eval(buf) end, "Rustel: evaluar")
+  map("n", km.eval, function()
+    player.eval(buf)
+  end, "Rustel: evaluate")
+  map({ "n", "i" }, km.eval_quick, function()
+    player.eval(buf)
+  end, "Rustel: evaluate")
   map("n", km.log, player.show_log, "Rustel: log")
-  map("n", km.mute, function() player.mute() end, "Rustel: mute lane")
-  map("n", km.solo, function() player.solo() end, "Rustel: solo lane")
-  map("n", km.unmute_all, player.unmute_all, "Rustel: quitar mute/solo")
-  map("n", km.restart, player.restart, "Rustel: reiniciar al ciclo 0")
-  map("n", km.tempo, function() M.prompt_tempo() end, "Rustel: tempo")
-  map("n", km.samples, function() require("rustel.samples").pick() end, "Rustel: samples")
-  map("n", km.export, function() require("rustel.samples").export() end, "Rustel: exportar")
+  map("n", km.mute, function()
+    player.mute()
+  end, "Rustel: mute lane")
+  map("n", km.solo, function()
+    player.solo()
+  end, "Rustel: solo lane")
+  map("n", km.unmute_all, player.unmute_all, "Rustel: clear mute/solo")
+  map("n", km.restart, player.restart, "Rustel: restart at cycle 0")
+  map("n", km.tempo, function()
+    M.prompt_tempo()
+  end, "Rustel: tempo")
+  map("n", km.samples, function()
+    require("rustel.samples").pick()
+  end, "Rustel: samples")
+  map("n", km.export, function()
+    require("rustel.samples").export()
+  end, "Rustel: export")
   pcall(function()
     require("which-key").add({ { "<leader>m", group = "rustel", buffer = buf } })
   end)
@@ -134,33 +150,60 @@ function M.setup(opts)
   pcall(vim.treesitter.language.register, M.config.treesitter_lang, "strudel")
 
   local cmd = vim.api.nvim_create_user_command
-  cmd("RustelPlay", function() player.play(0) end, { desc = "Reproducir el buffer con rustel" })
-  cmd("RustelStop", function() player.stop() end, { desc = "Parar rustel" })
-  cmd("RustelEval", function() player.eval(0) end, { desc = "Evaluar el buffer en rustel" })
-  cmd("RustelToggle", function() player.toggle(0) end, { desc = "Play/stop" })
-  cmd("RustelLog", function() player.show_log() end, { desc = "Ver el log de rustel" })
+  cmd("RustelPlay", function()
+    player.play(0)
+  end, { desc = "Play the buffer with rustel" })
+  cmd("RustelStop", function()
+    player.stop()
+  end, { desc = "Stop rustel" })
+  cmd("RustelEval", function()
+    player.eval(0)
+  end, { desc = "Evaluate the buffer in rustel" })
+  cmd("RustelToggle", function()
+    player.toggle(0)
+  end, { desc = "Play/stop" })
+  cmd("RustelLog", function()
+    player.show_log()
+  end, { desc = "Show the rustel log" })
   cmd("RustelTempo", function(a)
-    if a.args == "" then M.prompt_tempo() else player.tempo(a.args) end
-  end, { nargs = "?", desc = "Tempo en bpm: 128, +5, -10" })
-  cmd("RustelRestart", function() player.restart() end, { desc = "Reiniciar al ciclo 0" })
-  cmd("RustelMute", function(a) player.mute(a.args) end,
-    { nargs = "?", complete = complete_lanes, desc = "Mute/unmute lane (cursor, id o label)" })
-  cmd("RustelSolo", function(a) player.solo(a.args) end,
-    { nargs = "?", complete = complete_lanes, desc = "Solo lane (otra vez = quitar solo)" })
-  cmd("RustelUnmuteAll", function() player.unmute_all() end, { desc = "Quitar todos los mute/solo" })
-  cmd("RustelSamples", function() require("rustel.samples").pick() end, { desc = "Elegir sample con preescucha" })
-  cmd("RustelExport", function(a) require("rustel.samples").export(a.fargs) end,
-    { nargs = "*", complete = "file", desc = "Exportar: [salida.wav|.mid|.mp3] [ciclos]" })
+    if a.args == "" then
+      M.prompt_tempo()
+    else
+      player.tempo(a.args)
+    end
+  end, { nargs = "?", desc = "Tempo in bpm: 128, +5, -10" })
+  cmd("RustelRestart", function()
+    player.restart()
+  end, { desc = "Restart at cycle 0" })
+  cmd("RustelMute", function(a)
+    player.mute(a.args)
+  end, { nargs = "?", complete = complete_lanes, desc = "Mute/unmute a lane (cursor, id or label)" })
+  cmd("RustelSolo", function(a)
+    player.solo(a.args)
+  end, { nargs = "?", complete = complete_lanes, desc = "Solo a lane (again = unsolo)" })
+  cmd("RustelUnmuteAll", function()
+    player.unmute_all()
+  end, { desc = "Clear all mutes and solo" })
+  cmd("RustelSamples", function()
+    require("rustel.samples").pick()
+  end, { desc = "Pick a sample with live preview" })
+  cmd("RustelExport", function(a)
+    require("rustel.samples").export(a.fargs)
+  end, { nargs = "*", complete = "file", desc = "Export: [out.wav|.mid|.mp3] [cycles]" })
 
   local group = vim.api.nvim_create_augroup("rustel", { clear = true })
   vim.api.nvim_create_autocmd("FileType", {
     group = group,
     pattern = "strudel",
-    callback = function(ev) attach(ev.buf) end,
+    callback = function(ev)
+      attach(ev.buf)
+    end,
   })
   vim.api.nvim_create_autocmd("VimLeavePre", {
     group = group,
-    callback = function() player.shutdown() end,
+    callback = function()
+      player.shutdown()
+    end,
   })
 
   if M.config.lsp then
@@ -172,7 +215,7 @@ function M.setup(opts)
     vim.lsp.enable("rustel")
   end
 
-  -- buffers que ya estaban abiertos antes de cargar el plugin
+  -- buffers that were already open before the plugin loaded
   for _, buf in ipairs(vim.api.nvim_list_bufs()) do
     if vim.api.nvim_buf_is_loaded(buf) then
       if vim.bo[buf].filetype == "" and vim.api.nvim_buf_get_name(buf):match("%.strudel$") then

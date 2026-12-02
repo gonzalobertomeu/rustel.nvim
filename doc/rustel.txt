@@ -1,0 +1,127 @@
+*rustel.txt*  Live code Strudel in Neovim through rustel
+
+==============================================================================
+CONTENTS                                                    *rustel-contents*
+
+  1. Introduction ......................... |rustel-intro|
+  2. Setup ................................ |rustel-setup|
+  3. Commands ............................. |rustel-commands|
+  4. Keymaps .............................. |rustel-keymaps|
+  5. Statusline ........................... |rustel-statusline|
+  6. Lua API .............................. |rustel-api|
+
+==============================================================================
+1. INTRODUCTION                                                *rustel-intro*
+
+rustel.nvim plays `.strudel` files with rustel (https://github.com/tzfm/rustel)
+running as a background job. Evaluating writes the file and rustel hot-reloads
+it. If the new code fails, the previous score keeps playing and the error is
+shown as a diagnostic.
+
+Requirements: Neovim 0.11+, rustel 0.1.12+ in `PATH` or `~/.rustel/bin`.
+
+==============================================================================
+2. SETUP                                                       *rustel-setup*
+
+>lua
+  require("rustel").setup({
+    cmd = nil,             -- path to rustel; nil = PATH, then ~/.rustel/bin
+    play_args = {},        -- extra `rustel play` flags
+    lsp = true,            -- register `rustel lsp --stdio`
+    notify_errors = true,  -- vim.notify on rejected code
+    audition_gain = 0.8,   -- sample preview volume (0..4)
+    export_cycles = 16,    -- default cycles for |:RustelExport|
+    treesitter_lang = "javascript",
+    keymaps = { ... },     -- see |rustel-keymaps|; false disables all
+  })
+<
+==============================================================================
+3. COMMANDS                                                 *rustel-commands*
+
+:RustelEval                                                     *:RustelEval*
+    Write the current buffer and (re)evaluate it. Starts playback if rustel is
+    not running or is playing another buffer.
+
+:RustelPlay                                                     *:RustelPlay*
+    Start playing the current buffer (restarts rustel).
+
+:RustelStop                                                     *:RustelStop*
+    Stop playback.
+
+:RustelToggle                                                 *:RustelToggle*
+    Play or stop.
+
+:RustelTempo [{bpm}|+{n}|-{n}]                                 *:RustelTempo*
+    Set the tempo live, absolute or relative. Prompts without an argument.
+
+:RustelRestart                                               *:RustelRestart*
+    Jump back to cycle 0.
+
+:RustelMute [{lane}]                                            *:RustelMute*
+    Toggle mute on a lane: the lane under the cursor, or by id or label.
+    Lanes are the `$:` and `name:` blocks of the score.
+
+:RustelSolo [{lane}]                                            *:RustelSolo*
+    Toggle solo on a lane.
+
+:RustelUnmuteAll                                           *:RustelUnmuteAll*
+    Clear all mutes and the solo.
+
+:RustelSamples                                               *:RustelSamples*
+    Pick a sample; each one is previewed as you move. <CR> inserts its name.
+    Uses snacks.nvim when available, |vim.ui.select()| otherwise.
+
+:RustelExport [{out}] [{cycles}]                              *:RustelExport*
+    Render the buffer. The format follows the extension: `.wav` (default,
+    `<file>.wav`), `.mid`, `.mp3`.
+
+:RustelLog                                                       *:RustelLog*
+    Show what rustel printed (NDJSON), for debugging.
+
+==============================================================================
+4. KEYMAPS                                                   *rustel-keymaps*
+
+Buffer-local in `strudel` buffers. Override any of them in `keymaps`, set one
+to `false` to drop it, or `keymaps = false` to define none.
+
+  toggle      <leader>mp    play / stop
+  stop        <leader>ms    stop
+  eval        <leader>me    evaluate
+  eval_quick  <C-CR>        evaluate (normal and insert mode)
+  log         <leader>ml    |:RustelLog|
+  mute        <leader>mm    mute lane under cursor
+  solo        <leader>mo    solo lane under cursor
+  unmute_all  <leader>mu    |:RustelUnmuteAll|
+  restart     <leader>mr    |:RustelRestart|
+  tempo       <leader>mt    |:RustelTempo|
+  samples     <leader>mk    |:RustelSamples|
+  export      <leader>mx    |:RustelExport|
+
+==============================================================================
+5. STATUSLINE                                             *rustel-statusline*
+
+`require("rustel").statusline()` returns "" when rustel is not running, else:
+
+  ♪ …                starting
+  ♪ 12 · 120bpm      playing (cycle, tempo)
+  ♪ 12 · 120bpm ✗    previous score playing; last evaluation failed
+  ♪ ✗                nothing playing; the code has errors
+  ◉ / ⊘2             a lane is soloed / two lanes are muted
+
+`require("rustel").lualine()` returns a colored lualine component:
+>lua
+  table.insert(opts.sections.lualine_x, 1, require("rustel").lualine())
+<
+==============================================================================
+6. LUA API                                                       *rustel-api*
+
+`require("rustel.player")`:
+  play(bufnr), eval(bufnr), stop(), toggle(bufnr), running()
+  tempo(arg), restart(), mute(lane), solo(lane), unmute_all(), lanes()
+  send(control)    send a raw `ui_control` table (see docs/PROTOCOL.md)
+  status_kind(), status_text(), current_bpm()
+
+`require("rustel.samples")`:
+  pick(), audition(sound, n), stop_worker(), export(fargs)
+
+ vim:tw=78:ts=8:ft=help:norl:

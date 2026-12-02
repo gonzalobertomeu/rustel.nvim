@@ -1,44 +1,164 @@
 # rustel.nvim
 
-Live coding con Strudel desde Neovim usando [rustel](https://github.com/tzfm/rustel), sin terminal ni TUI.
-Neovim lanza `rustel play <archivo> --watch --ui-events` como job: evaluar = guardar el archivo.
+Live code [Strudel](https://strudel.cc) patterns **inside Neovim**, with no browser and no terminal pane.
 
-## Comandos
-- `:RustelPlay` / `:RustelStop` / `:RustelToggle`
-- `:RustelEval` — guarda el buffer y rustel lo recarga (si falla, sigue sonando lo anterior)
-- `:RustelLog` — log NDJSON de rustel
-- `:RustelTempo [bpm|+N|-N]` — cambia el tempo en vivo (sin argumento, pregunta)
-- `:RustelRestart` — vuelve al ciclo 0
-- `:RustelMute [lane]` / `:RustelSolo [lane]` / `:RustelUnmuteAll` — lane = la del cursor, su id o su label
-  (`$: ...` o `hats: ...`). Se marcan al final de la línea con `⊘ mute` / `◉ solo` y se mantienen entre recargas.
-- `:RustelSamples` — selector de samples (snacks): se preescuchan al moverte, `<CR>` inserta el nombre
-- `:RustelExport [salida] [ciclos]` — exporta a `.wav` (por defecto `<archivo>.wav`, 16 ciclos), `.mid` o `.mp3`
+rustel.nvim drives [rustel](https://github.com/tzfm/rustel), a native Rust engine for the Strudel pattern
+language, as a background job. You write `.strudel` files in your editor, hit a key, and hear the result.
+If your edit breaks, rustel keeps playing the last good version and Neovim shows you exactly what went wrong.
 
-Buffers sin archivo se reproducen desde `stdpath("cache")/rustel/scratch-N.strudel`.
+```js
+// song.strudel
+setcps(0.5)
 
-## Errores y estado
-- Si rustel rechaza el código, sigue sonando lo anterior y la línea culpable se marca como diagnóstico
-  (fuente `rustel`, posición refinada con `rustel check --json`). Se borra en la siguiente recarga buena.
-- El LSP (`rustel lsp`) marca además errores de sintaxis, mini-notación y funciones desconocidas mientras escribes.
-- Statusline: `require("rustel").lualine()` (componente lualine) o `require("rustel").statusline()` (texto).
-  `♪ …` arrancando · `♪ 12 · 120bpm` sonando · `♪ 12 · 120bpm ✗` último eval falló · `◉` hay solo · `⊘2` lanes muteadas · `♪ ✗` no suena nada.
+drums: s("bd [~ bd] sd [bd ~]").bank("RolandTR909")
+hats:  s("hh*8").gain(perlin.range(0.4, 0.8))
+bass:  note("<c2 eb2 f2 g2>").s("sawtooth").lpf(600)
+```
 
-## Atajos (buffers `strudel`)
-`<leader>mp` play/stop · `<leader>ms` stop · `<leader>me` / `<C-CR>` evaluar · `<leader>ml` log
-`<leader>mm` mute lane · `<leader>mo` solo · `<leader>mu` quitar mute/solo · `<leader>mr` restart · `<leader>mt` tempo · `<leader>mk` samples · `<leader>mx` exportar
+`<C-CR>` to play / re-evaluate · `<leader>mm` on the `hats:` line to mute it · `<leader>mt` to change tempo.
 
-## Config
+> **Status:** early (0.x), developed and tested on Linux. Feedback and contributions are very welcome —
+> see the [roadmap](docs/ROADMAP.md).
+
+## Features
+
+- **Play and re-evaluate from the buffer.** Evaluating writes the file; rustel hot-reloads it while audio keeps
+  running. Unsaved / unnamed buffers work too.
+- **Errors where you're looking.** A rejected reload never stops the music. The culprit is marked as a
+  diagnostic at its exact range, plus a notification.
+- **LSP for free.** Completion, hover docs, signature help and diagnostics via `rustel lsp`.
+- **Statusline.** `♪ 12 · 120bpm` with mute/solo/error state, as a ready-made lualine component.
+- **Live control.** Tempo (absolute or relative), restart, mute / solo per lane (`$:` / `name:` blocks) with
+  inline markers.
+- **Sample browser.** Fuzzy-find among ~1700 sounds and *hear them as you scroll*; `<CR>` inserts the name.
+- **Export.** Render to WAV, MIDI or MP3 without leaving the editor.
+- Highlighting the notes as they play (like strudel.cc) is [next on the roadmap](docs/ROADMAP.md).
+
+## Requirements
+
+- Neovim **0.11+**
+- [rustel](https://github.com/tzfm/rustel) **0.1.12+** in `PATH` (or at `~/.rustel/bin/rustel`):
+  ```sh
+  curl -fsSL https://rustel.cc/install | bash && rustelup
+  ```
+  Check your audio setup with `rustel doctor`.
+- Optional: [snacks.nvim](https://github.com/folke/snacks.nvim) (sample picker; falls back to `vim.ui.select`),
+  [lualine.nvim](https://github.com/nvim-lualine/lualine.nvim), and the tree-sitter `javascript` parser for
+  highlighting.
+
+## Installation
+
+[lazy.nvim](https://github.com/folke/lazy.nvim):
+
+```lua
+{
+  "gonzalobertomeu/rustel.nvim",
+  ft = "strudel",
+  cmd = { "RustelPlay", "RustelSamples" },
+  init = function()
+    vim.filetype.add({ extension = { strudel = "strudel" } })
+  end,
+  opts = {},
+},
+-- optional: show rustel's state in lualine
+{
+  "nvim-lualine/lualine.nvim",
+  optional = true,
+  opts = function(_, opts)
+    table.insert(opts.sections.lualine_x, 1, require("rustel").lualine())
+  end,
+},
+```
+
+Any other plugin manager: put the repo on your `runtimepath` and call `require("rustel").setup()`.
+
+## Usage
+
+Open a `.strudel` file and press `<C-CR>`. That's it.
+
+| Command | Keymap | Description |
+|---|---|---|
+| `:RustelEval` | `<C-CR>`, `<leader>me` | Write and (re)evaluate; starts playback if needed |
+| `:RustelToggle` | `<leader>mp` | Play / stop |
+| `:RustelPlay` / `:RustelStop` | `<leader>ms` (stop) | |
+| `:RustelTempo [bpm\|+N\|-N]` | `<leader>mt` | Change tempo live (prompts when no argument) |
+| `:RustelRestart` | `<leader>mr` | Jump back to cycle 0 |
+| `:RustelMute [lane]` | `<leader>mm` | Toggle mute on the lane under the cursor (or by id / label) |
+| `:RustelSolo [lane]` | `<leader>mo` | Toggle solo |
+| `:RustelUnmuteAll` | `<leader>mu` | Clear all mutes and solo |
+| `:RustelSamples` | `<leader>mk` | Sample picker with live preview |
+| `:RustelExport [out] [cycles]` | `<leader>mx` | Export to `.wav` (default `<file>.wav`, 16 cycles), `.mid` or `.mp3` |
+| `:RustelLog` | `<leader>ml` | Raw rustel output, for debugging |
+
+Keymaps are buffer-local to `strudel` buffers. Lanes are the `$: ...` / `name: ...` blocks of your score.
+Mutes and tempo changes survive reloads.
+
+### Statusline
+
+| Text | Meaning |
+|---|---|
+| `♪ …` | starting (rustel warms up samples for a few seconds) |
+| `♪ 12 · 120bpm` | playing: current cycle and tempo |
+| `♪ 12 · 120bpm ✗` | still playing the previous score; the last evaluation failed |
+| `♪ ✗` | nothing is playing; the code has errors |
+| `◉` / `⊘2` | a lane is soloed / two lanes are muted |
+
+Not using lualine? `require("rustel").statusline()` returns the text.
+
+## Configuration
+
+Defaults:
+
 ```lua
 require("rustel").setup({
-  cmd = nil,          -- ruta a rustel (por defecto PATH o ~/.rustel/bin/rustel)
-  play_args = {},     -- p.ej. { "--no-save-session" }
-  lsp = true,         -- rustel lsp --stdio
-  notify_errors = true, -- además del diagnóstico, avisar con vim.notify
-  audition_gain = 0.8, -- volumen de la preescucha
+  cmd = nil,             -- path to rustel; nil = PATH, then ~/.rustel/bin/rustel
+  play_args = {},        -- extra `rustel play` flags, e.g. { "--no-save-session" }
+  lsp = true,            -- register `rustel lsp --stdio` for strudel buffers
+  notify_errors = true,  -- vim.notify on rejected code (the diagnostic is always set)
+  audition_gain = 0.8,   -- sample preview volume (0..4)
   export_cycles = 16,
   treesitter_lang = "javascript",
-  keymaps = { toggle = "<leader>mp", stop = "<leader>ms", eval = "<leader>me", eval_quick = "<C-CR>", log = "<leader>ml",
-    mute = "<leader>mm", solo = "<leader>mo", unmute_all = "<leader>mu", restart = "<leader>mr",
-    tempo = "<leader>mt", samples = "<leader>mk", export = "<leader>mx" }, -- o keymaps = false
+  keymaps = {            -- set any to false, or keymaps = false to disable all
+    toggle = "<leader>mp", stop = "<leader>ms", eval = "<leader>me", eval_quick = "<C-CR>",
+    log = "<leader>ml", mute = "<leader>mm", solo = "<leader>mo", unmute_all = "<leader>mu",
+    restart = "<leader>mr", tempo = "<leader>mt", samples = "<leader>mk", export = "<leader>mx",
+  },
 })
 ```
+
+Full reference: `:help rustel`.
+
+## How it works
+
+```
+ Neovim                                   rustel play song.strudel --watch --ui-events
+ ──────                                   ─────────────────────────────────────────────
+ :RustelEval ── writes song.strudel ────▶ file watcher hot-reloads the score
+ :RustelMute ── NDJSON on stdin ────────▶ {"ui_control": {"kind": "lane_mute", ...}}
+ statusline  ◀─ NDJSON on stdout ──────── ui_events (cycle, cps, events), ui_layout (lanes)
+ diagnostics ◀─ NDJSON on stderr ──────── reload installed / rejected, live_error
+```
+
+There is no daemon or network port: one child process per playing buffer, killed when Neovim exits.
+The details of rustel's protocol that this relies on are written down in [docs/PROTOCOL.md](docs/PROTOCOL.md).
+
+## Troubleshooting
+
+- **No sound:** run `rustel doctor` and `rustel devices` in a terminal; on PipeWire you need `pipewire-alsa`.
+  Crackles under load? Install `rtkit`.
+- **"rustel failed to start":** `:RustelLog` shows everything rustel printed.
+- **Code gets reformatted on save:** the rustel LSP supports formatting, and format-on-save setups (e.g. LazyVim)
+  will use it. Disable autoformat for the `strudel` filetype if you don't want that.
+
+## Contributing
+
+Issues and PRs welcome! Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [roadmap](docs/ROADMAP.md).
+
+## Credits
+
+- [rustel](https://github.com/tzfm/rustel) by tzfm: the engine doing all the heavy lifting.
+- [Strudel](https://strudel.cc) and [TidalCycles](https://tidalcycles.org): the pattern language and community.
+
+## License
+
+[AGPL-3.0](LICENSE), same as rustel.
