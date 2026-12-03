@@ -1,0 +1,4 @@
+// rustel.nvim: live code Strudel from Neovim
+
+drums: s("bd [~ bd] sd [bd ~], ~ hh*2 ~ hh").bank("RolandTR909")
+keys:  note("<[c4,eb4,g4] [ab3,c4,eb4] [f3,ab3,c4] [g3,b3,d4]>").s("piano").slow(2)

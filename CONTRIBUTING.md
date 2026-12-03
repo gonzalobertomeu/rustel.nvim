@@ -20,6 +20,7 @@ lua/rustel/highlight.lua  flashing tokens as they play
 lua/rustel/health.lua     :checkhealth rustel
 docs/PROTOCOL.md          what we know about rustel's NDJSON protocol (keep it up to date!)
 docs/ROADMAP.md           plan and phases
+docs/demo/                the README GIF: `vhs docs/demo/demo.tape` re-records it
 tests/                    end-to-end tests against a real rustel, with silent audio
 ```
 

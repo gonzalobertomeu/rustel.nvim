@@ -6,6 +6,8 @@ rustel.nvim drives [rustel](https://github.com/tzfm/rustel), a native Rust engin
 language, as a background job. You write `.strudel` files in your editor, hit a key, and hear the result.
 If your edit breaks, rustel keeps playing the last good version and Neovim shows you exactly what went wrong.
 
+![rustel.nvim demo: tokens flash as they play, a bass line is hot-reloaded, a lane is muted, the tempo changes and a typo is rejected while the music keeps going](docs/demo.gif)
+
 ```js
 // song.strudel
 setcps(0.5)
@@ -99,7 +101,7 @@ Open a `.strudel` file and press `<C-CR>`. That's it.
 | `:RustelLog` | `<leader>ml` | Raw rustel output, for debugging |
 
 Keymaps are buffer-local to `strudel` buffers. Lanes are the `$: ...` / `name: ...` blocks of your score.
-Mutes and tempo changes survive reloads.
+Mutes survive reloads, and so does a `:RustelTempo` change unless the score calls `setcps()`, which wins.
 
 ### Statusline
 
