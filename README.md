@@ -50,6 +50,11 @@ mute it · `<leader>mt` to change tempo.
 
 ## Installation
 
+> **Using an AI coding agent?** (Claude Code, Codex, Gemini CLI, …) Ask it to
+> *"Install rustel.nvim following https://raw.githubusercontent.com/gonzalobertomeu/rustel.nvim/main/INSTALL.md"*.
+> [INSTALL.md](INSTALL.md) walks it through installing rustel, wiring the plugin into your plugin manager and
+> verifying with `:checkhealth rustel`.
+
 [lazy.nvim](https://github.com/folke/lazy.nvim):
 
 ```lua
