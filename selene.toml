@@ -1,0 +1,5 @@
+std = "lua51+vim"
+
+[lints]
+# lualine components and which-key specs are mixed tables by design
+mixed_table = "allow"

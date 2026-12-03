@@ -14,19 +14,45 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           version: 2.5.2
-          args: --check lua tests
+          args: --check lua tests docs/demo
+
+  selene:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install selene
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP"
+          gh release download 0.33.0 -R Kampfkarren/selene --pattern 'selene-0.33.0-linux.zip'
+          unzip -q selene-0.33.0-linux.zip
+          sudo install -m 755 selene /usr/local/bin/selene
+      - run: selene lua tests docs/demo
 
   e2e:
-    # rustel's prebuilt Linux binary needs glibc 2.39+
-    runs-on: ubuntu-24.04
+    name: e2e (${{ matrix.os }}, nvim ${{ matrix.nvim }})
+    runs-on: ${{ matrix.os }}
+    # nightly breakage is a heads-up, not a blocker
+    continue-on-error: ${{ matrix.nvim == 'nightly' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # rustel's prebuilt Linux binary needs glibc 2.39+
+          - { os: ubuntu-24.04, nvim: v0.11.0, rustel: linux_amd64 } # oldest supported
+          - { os: ubuntu-24.04, nvim: stable, rustel: linux_amd64 }
+          - { os: ubuntu-24.04, nvim: nightly, rustel: linux_amd64 }
+          - { os: macos-latest, nvim: stable, rustel: darwin_arm64 }
     steps:
       - uses: actions/checkout@v4
       - name: System libraries for rustel
+        if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2t64 libudev1
       - uses: rhysd/action-setup-vim@v1
         with:
           neovim: true
-          version: stable
+          version: ${{ matrix.nvim }}
       # The official installer queries the GitHub API anonymously, which gets rate-limited (403) on shared
       # runners; download the latest release with the job's token instead and verify its checksum.
       - name: Install rustel (latest release)
@@ -35,9 +61,10 @@ jobs:
         run: |
           mkdir -p ~/.rustel/bin "$RUNNER_TEMP/rustel"
           cd "$RUNNER_TEMP/rustel"
-          gh release download -R tzfm/rustel --pattern 'rustel_*_linux_amd64.tar.gz' --pattern 'rustel_*_linux_amd64.tar.gz.sha256'
-          f=(rustel_*_linux_amd64.tar.gz); f=${f[0]}
-          echo "$(cat "$f.sha256")  $f" | sha256sum -c -
+          gh release download -R tzfm/rustel \
+            --pattern 'rustel_*_${{ matrix.rustel }}.tar.gz' --pattern 'rustel_*_${{ matrix.rustel }}.tar.gz.sha256'
+          f=(rustel_*_${{ matrix.rustel }}.tar.gz); f=${f[0]}
+          echo "$(cut -d' ' -f1 "$f.sha256")  $f" | shasum -a 256 -c -
           tar xzf "$f" rustel
           install -m 755 rustel ~/.rustel/bin/rustel
           ~/.rustel/bin/rustel --version

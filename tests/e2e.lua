@@ -4,14 +4,14 @@ local failures, passed = 0, 0
 local function check(name, cond, extra)
   if cond then
     passed = passed + 1
-    io.stdout:write("  ok   " .. name .. "\n")
+    io.write("  ok   " .. name .. "\n")
   else
     failures = failures + 1
-    io.stdout:write("  FAIL " .. name .. (extra and ("  -- " .. tostring(extra)) or "") .. "\n")
+    io.write("  FAIL " .. name .. (extra and ("  -- " .. tostring(extra)) or "") .. "\n")
   end
 end
 local function section(name)
-  io.stdout:write("\n" .. name .. "\n")
+  io.write("\n" .. name .. "\n")
 end
 
 local notes = {}
@@ -176,6 +176,6 @@ wait(10000, function()
 end)
 check("sample list loads", (n or 0) > 100, n)
 
-io.stdout:write(string.format("\n%d passed, %d failed\n", passed, failures))
+io.write(string.format("\n%d passed, %d failed\n", passed, failures))
 vim.fn.delete(dir, "rf")
 vim.cmd(failures == 0 and "qa!" or "cq!")

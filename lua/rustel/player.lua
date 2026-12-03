@@ -411,7 +411,7 @@ local function on_exit(job, code)
   forget_snapshots()
   state = fresh_state()
   status_changed()
-  if stopping then
+  if stopping or (was_started and NORMAL_EXIT[code]) then
     notify("■ stopped")
   elseif not was_started then
     notify(
@@ -422,10 +422,8 @@ local function on_exit(job, code)
         .. "\n:RustelLog for details",
       vim.log.levels.ERROR
     )
-  elseif not NORMAL_EXIT[code] then
-    notify("rustel exited with code " .. code .. "\n:RustelLog for details", vim.log.levels.ERROR)
   else
-    notify("■ stopped")
+    notify("rustel exited with code " .. code .. "\n:RustelLog for details", vim.log.levels.ERROR)
   end
 end
 

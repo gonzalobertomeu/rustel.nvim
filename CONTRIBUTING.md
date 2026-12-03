@@ -35,7 +35,8 @@ makes no sound. Please add a check to `tests/e2e.lua` for any behaviour you add 
 
 ## Style
 
-- Format with [StyLua](https://github.com/JohnnyMorganz/StyLua) (`stylua lua tests`); CI checks it.
+- Format with [StyLua](https://github.com/JohnnyMorganz/StyLua) (`stylua lua tests docs/demo`) and lint with
+  [selene](https://github.com/Kampfkarren/selene) (`selene lua tests docs/demo`); CI checks both.
 - Keep the plugin dependency-free; optional integrations (snacks, lualine, which-key) must be guarded with `pcall`.
 - User-facing messages go through `vim.notify` with `title = "rustel"`.
 - If you discover something about rustel's protocol, document it in `docs/PROTOCOL.md`.
