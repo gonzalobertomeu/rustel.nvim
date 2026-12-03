@@ -44,7 +44,12 @@ end
 
 section("checkhealth")
 vim.cmd("checkhealth rustel")
-local report = table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "\n")
+-- Neovim nightly (0.13) fills the report asynchronously; wait for its last section
+local health_buf, report = vim.api.nvim_get_current_buf(), ""
+wait(15000, function()
+  report = table.concat(vim.api.nvim_buf_get_lines(health_buf, 0, -1, false), "\n")
+  return report:find("Editor integration", 1, true) ~= nil
+end)
 check("reports the rustel binary", report:find("OK binary:", 1, true) ~= nil)
 check("reports the rustel version", report:find("OK version", 1, true) ~= nil)
 check("checks the audio output", report:find("Audio", 1, true) ~= nil)
